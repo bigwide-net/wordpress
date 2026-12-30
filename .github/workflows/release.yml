@@ -18,6 +18,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         include:
           - wordpress: '7.2'
@@ -27,8 +28,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          path: wordpress
+          persist-credentials: false
+      # tests/comments.php takes more cases for Markdown and Comment HTML from there.
+      - uses: actions/checkout@v7
+        with:
+          repository: bigwide-net/PUPS
+          path: PUPS
           persist-credentials: false
       - run: tests/run.sh ${{ matrix.wordpress }}
+        working-directory: wordpress
         env:
           BIGWIDE_CHARSET: ${{ matrix.charset || '' }}
 

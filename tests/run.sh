@@ -27,6 +27,8 @@ mkdir -p "$WP/wp-content/mu-plugins" "$WP/remote"
 cp "$HERE/remote.php" "$WP/wp-content/mu-plugins/remote.php"
 cp "$HERE/wp-config.php" "$WP/wp-config.php"
 
+# Its stack traces would put the plugin into the log for warnings of WordPress itself.
+export XDEBUG_MODE=off
 export WP_DIR="$WP" WP_ORIGIN="http://localhost:$PORT"
 php "$HERE/install.php"
 PHP_CLI_SERVER_WORKERS=4 php -d display_errors=0 -S "localhost:$PORT" -t "$WP" "$HERE/router.php" >"$DIR/server.log" 2>&1 &
