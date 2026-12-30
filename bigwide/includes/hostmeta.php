@@ -57,6 +57,8 @@ function profileDocument(array $s): array
                 + ($f['layout'] ? ['properties' => [NS . 'layout' => $f['layout']] + ($f['orientation'] ? [NS . 'orientation' => $f['orientation']] : [])] : []);
     foreach ($s['links'] as $l)
         $links[] = ['rel' => NS . ($l['kind'] === 'profile' ? 'profile-link' : 'web-link'), 'href' => $l['url']] + ($l['label'] !== '' ? ['titles' => ['default' => $l['label']]] : []);
+    foreach ($s['backups'] as $url)
+        $links[] = ['rel' => NS . 'backup', 'type' => 'application/json', 'href' => $url];
     return ['properties' => $properties, 'links' => $links];
 }
 

@@ -279,6 +279,22 @@ same(404, http('GET', BigWide\HOST_META_PATH)['status'], 'no host-meta.json with
 $s['profile'] = true;
 configure($s);
 
+// ---- Backup files ----
+
+$errors = [];
+$own = parse_url(home_url(), PHP_URL_HOST);
+$withBackup = BigWide\cleanSettings(['profile' => 1, 'backups' => "https://a.github.example/backup.json\n\n https://a.github.example/backup.json\nhttp://b.example/x.json\nhttps://www.$own/b.json\nhttps://c.example/b.json#x"], BigWide\DEFAULTS, $errors);
+same(['https://a.github.example/backup.json'], $withBackup['backups'], 'backup files are on other domains, with https, and listed once');
+same(3, count($errors), 'the other addresses are refused with a message');
+configure(['backups' => $withBackup['backups']]);
+same([['rel' => NS . 'backup', 'type' => 'application/json', 'href' => 'https://a.github.example/backup.json']],
+    array_values(array_filter(profile()['links'], fn($l) => $l['rel'] === NS . 'backup')), 'host-meta.json links the backup files');
+$left = [];
+$withBackup = BigWide\importHostMeta(['links' => [['rel' => NS . 'backup', 'href' => 'https://d.example/b.json']]], BigWide\settings(), $left);
+same([['https://a.github.example/backup.json', 'https://d.example/b.json'], []], [$withBackup['backups'], $left], 'an import takes the backup files, too');
+same(['subject' => 'https://x.example/', 'links' => [['rel' => NS . 'primary', 'href' => 'https://x.example/']]], json_decode(BigWide\backupFile('https://x.example/'), true), 'the content of a backup file');
+configure($s);
+
 // The plugin "host-meta" serves the file.
 if (version_compare(get_bloginfo('version'), '6.4', '>=')) {
     update_option('active_plugins', ['bigwide/bigwide.php', 'host-meta/host-meta.php']);

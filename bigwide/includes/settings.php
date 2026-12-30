@@ -19,6 +19,7 @@ const TEXT_FIELDS = ['name' => 200, 'title' => 200, 'summary' => 300];
 const MAX_LABEL = 200;
 const MAX_FEEDS = 100;
 const MAX_LINKS = 50;
+const MAX_BACKUPS = 10;
 /**
  * The images: `ratio` is width / height, `width` and `height` the size that the cropper makes, `min` the smallest
  * width to publish (Site Profiles), `minSource` the narrowest part of a picture that may be cut out and scaled up.
@@ -36,6 +37,8 @@ const DEFAULTS = [
     'avatar' => 0, 'avatar_shape' => 'rounded', 'banner' => 0,
     'feeds' => [['source' => 'main', 'title' => '', 'listed' => true, 'layout' => '', 'orientation' => '']],
     'links' => [],
+    // The addresses of backup files on other domains.
+    'backups' => [],
     // Whether comments from other domains are taken, and the emoji that are taken as reactions.
     'comments' => false, 'reactions' => '👍❤️😂😮',
     // Whether the website shows the counts of reactions below posts and comments.
@@ -117,6 +120,24 @@ function cleanUrl(mixed $v, array $schemes = ['http', 'https']): string
     $p = parse_url($v);
     return $p && in_array(strtolower($p['scheme'] ?? ''), $schemes, true) && ($p['host'] ?? '') !== '' && !isset($p['user']) && !isset($p['pass'])
         ? sanitize_url($v, $schemes) : '';
+}
+
+/**
+ * The address of a backup file (Site Profiles, "Moving to another domain"), or '' if it can't be one: it needs https,
+ * and must not be on the site's own domain, with which it would be lost.
+ */
+function backupUrl(string $v): string
+{
+    $url = cleanUrl($v, ['https']);
+    $host = rtrim(strtolower((string) parse_url($url, PHP_URL_HOST)), '.');
+    $own = strtolower((string) parse_url(home_url(), PHP_URL_HOST));
+    return $url === '' || str_contains($url, '#') || str_ends_with(".$host", ".$own") ? '' : $url;
+}
+
+/** What a backup file for a domain says as long as nothing has happened. admin.js makes the other ones. */
+function backupFile(string $origin): string
+{
+    return wp_json_encode(['subject' => $origin, 'links' => [['rel' => NS . 'primary', 'href' => $origin]]], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
 }
 
 /** The profile address `https://<domain>/` for a domain, a handle or a URL, or '' if it is none. */
@@ -229,6 +250,17 @@ function cleanSettings(array $in, array $old, array &$errors): array
             $seen[$url] = true;
             $out['links'][] = ['kind' => $kind, 'url' => $url, 'label' => cleanLine($l['label'] ?? '', MAX_LABEL)];
         }
+    }
+
+    $out['backups'] = [];
+    // One address per line.
+    foreach (preg_split('/\s+/', is_string($in['backups'] ?? null) ? $in['backups'] : '', -1, PREG_SPLIT_NO_EMPTY) as $address) {
+        $url = backupUrl($address);
+        if ($url === '')
+            /* translators: %s: what the user entered */
+            $errors[] = sprintf(__('“%s” can’t be a backup file. It needs an address with https:// on another domain than this site.', 'bigwide'), cleanLine($address, 200));
+        elseif (!in_array($url, $out['backups'], true) && count($out['backups']) < MAX_BACKUPS)
+            $out['backups'][] = $url;
     }
     return $out + $old;
 }

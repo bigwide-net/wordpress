@@ -42,6 +42,8 @@ function enqueueAssets(): void
         /* translators: %s: width in pixels */
         'blurred' => __('The chosen part is narrower than %s pixels, so it may look blurred.', 'bigwide'),
         'moved' => __('Moved.', 'bigwide'), 'unsaved' => __('Not saved yet.', 'bigwide'),
+        'copy' => __('Copy', 'bigwide'), 'copied' => __('Copied', 'bigwide'), 'notCopied' => __('Select the text to copy it', 'bigwide'),
+        'noDomain' => __('Enter a domain, such as example.com.', 'bigwide'),
     ]]);
 }
 
@@ -249,6 +251,24 @@ function preview(array $s): void
     echo '</div>';
 }
 
+/** Makes the content of a backup file (admin.js). The fields have no names: nothing here is sent. */
+function backupGenerator(): void
+{
+    $host = (string) parse_url(home_url(), PHP_URL_HOST);
+    $field = fn(string $id) => '<input type="text" class="regular-text" id="bigwide-backup-' . $id . '" value="' . esc_attr($host) . '" spellcheck="false" autocapitalize="off">';
+    echo '<h2 id="bigwide-generator">' . esc_html__('Make a backup file', 'bigwide') . '</h2><p>' . sprintf(
+        /* translators: %s: a file name */
+        esc_html__('Save this text as a file, for example %s, and upload it to the other service. Then enter its address above.', 'bigwide'), '<code>backup.json</code>')
+        . '</p><div class="bigwide-generator"><table class="form-table" role="presentation">';
+    row('bigwide-backup-subject', __('The domain the file is about', 'bigwide'), $field('subject'));
+    row('bigwide-backup-primary', __('Where the profile is now', 'bigwide'), $field('primary'),
+        esc_html__('The same domain, as long as you have it. If you lose it, enter your new domain here, and replace the file.', 'bigwide'));
+    echo '</table><pre class="bigwide-file">' . esc_html(backupFile("https://$host/")) . '</pre><p><button type="button" class="button bigwide-copy">' . esc_html__('Copy', 'bigwide')
+        . '</button> <button type="button" class="button bigwide-download">' . esc_html__('Download', 'bigwide') . '</button></p><div class="bigwide-moved" hidden><p>'
+        /* translators: %s: a file name */
+        . sprintf(esc_html__('The new domain must confirm the move. Its %s needs this link:', 'bigwide'), '<code>host-meta.json</code>') . '</p><pre></pre></div></div>';
+}
+
 function settingsPage(): void
 {
     $s = settings();
@@ -300,6 +320,13 @@ function settingsPage(): void
         linkRow($i, $l);
     echo '</tbody></table></div><p><button type="button" class="button" id="bigwide-add-link">' . esc_html__('Another link', 'bigwide') . '</button></p>';
 
+    echo '<h2>' . esc_html__('Backup', 'bigwide') . '</h2><p>' . esc_html__('If you ever lose your domain, a backup file tells the people who follow you where to find you. It is a small file on another website. Their apps remember its address, so set it up while your domain works: it can’t help anyone who hasn’t seen it before.', 'bigwide')
+        . '</p><table class="form-table" role="presentation">';
+    row('bigwide-backups', __('Backup files', 'bigwide'), '<textarea name="bigwide[backups]" id="bigwide-backups" class="large-text code" rows="3" spellcheck="false" placeholder="https://example.github.io/backup.json" aria-describedby="bigwide-backups-hint">' . esc_textarea(implode("\n", $s['backups'])) . '</textarea>',
+        esc_html__('One address per line. Put the file online first, on a service that doesn’t depend on your domain, such as GitHub Pages. To change an address, add the new one, and keep the old one for a few months.', 'bigwide')
+        . ' <a href="#bigwide-generator">' . esc_html__('Make a backup file', 'bigwide') . '</a>');
+    echo '</table>';
+
     echo '<h2>' . esc_html__('Comments and reactions', 'bigwide') . '</h2><p>' . sprintf(
         /* translators: %s: a link to the settings of WordPress */
         esc_html__('People who read your feeds in an app for Big Wide can comment there, with their own domain and without an account here. Their comments become ordinary comments of this site. The rules under %s apply, also for moderation, e-mails, closed posts and nesting. An author counts as approved before if a comment from the same domain was.', 'bigwide'),
@@ -322,6 +349,7 @@ function settingsPage(): void
     echo '</table>';
 
     echo '<p class="submit"><button class="button button-primary" name="do" value="save">' . esc_html__('Save Changes', 'bigwide') . '</button></p></form>';
+    backupGenerator();
 
     if ($s['profile']) {
         echo '<h2>' . esc_html__('Preview', 'bigwide') . '</h2><p>' . esc_html__('The saved profile, roughly as readers show it.', 'bigwide') . '</p>';

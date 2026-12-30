@@ -88,4 +88,42 @@ jQuery($ => {
     $('#bigwide-links tbody').append($row)
     $row.find('select').trigger('focus')
   })
+
+  // The content of a backup file.
+  const NS = 'https://bigwide.net/ns/'
+  const $generator = $('.bigwide-generator'), $file = $generator.find('.bigwide-file'), $moved = $generator.find('.bigwide-moved')
+  const json = value => JSON.stringify(value, null, 4)
+  const originOf = input => {
+    const raw = input.value.trim()
+    try {
+      const u = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`)
+      const host = u.hostname.replace(/\.$/, '')
+      if (/^([a-z\d]([a-z\d-]*[a-z\d])?\.)+[a-z]([a-z\d-]*[a-z\d])?$/.test(host) && !u.username && !u.password) return `https://${host}/`
+    } catch { /* not a domain (yet) */ }
+  }
+  $generator.on('input', () => {
+    const [subject, primary] = $generator.find('input').get().map(input => {
+      const origin = originOf(input)
+      input.setAttribute('aria-invalid', String(!origin))
+      return origin
+    })
+    const valid = !!subject && !!primary
+    $file.text(valid ? json({ subject, links: [{ rel: `${NS}primary`, href: primary }] }) : texts.noDomain)
+    $generator.find('button').prop('disabled', !valid)
+    $moved.prop('hidden', !valid || subject == primary).find('pre').text(valid ? json({ rel: `${NS}former-profile`, href: subject }) : '')
+  })
+  $generator.on('click', '.bigwide-copy', async event => {
+    const $button = $(event.currentTarget)
+    // Without https, browsers have no clipboard.
+    const done = await Promise.resolve(navigator.clipboard?.writeText(`${$file.text()}\n`).then(() => true)).catch(() => false)
+    $button.text(done ? texts.copied : texts.notCopied)
+    setTimeout(() => $button.text(texts.copy), 2000)
+  })
+  $generator.on('click', '.bigwide-download', () => {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([`${$file.text()}\n`], { type: 'application/json' }))
+    a.download = 'backup.json'
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  })
 })

@@ -55,6 +55,7 @@ Also off until you turn them on. The plugin loads every post that claims to ment
 ## Good to know
 
 - **The profile belongs to the domain.** If WordPress runs in a folder, or the web server handles `/.well-known/` itself, download the file on the settings page and upload it to the domain's root, again after every change.
+- **A backup of the domain.** Under *Backup*, enter the address of a small file on another website, which leads your followers to your new domain if you ever lose this one ([Site Profiles](https://github.com/bigwide-net/RFCs/blob/main/Identity-and-Access/Site-Profiles.md#moving-to-another-domain)). The settings page makes the file's content. Feed readers must have seen the address before, so set it up early.
 - **An existing `host-meta.json`** comes before the plugin's. The check finds it and can import its texts, links and feeds.
 - **The plugin [host-meta](https://wordpress.org/plugins/host-meta/)** may be active, too. It then serves the file, with this plugin's part in it.
 - **Caches** may serve old feeds for a while after a change of the settings, and old counts. They should leave addresses with `?bigwide=` alone.

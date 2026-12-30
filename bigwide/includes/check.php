@@ -124,6 +124,7 @@ function importHostMeta(array $doc, array $s, array &$left): array
         'summary' => $text('summary') ?: $s['summary'], 'color' => $text('theme-color') ?: $s['color'], 'language' => $text('language') ?: $s['language'],
         'avatar' => $s['avatar'], 'avatar_shape' => strtolower($text('avatar-shape')) ?: $s['avatar_shape'], 'banner' => $s['banner'],
         'feeds' => array_map(fn($f) => ['layout' => trim("{$f['layout']} {$f['orientation']}")] + $f, $s['feeds']), 'links' => $s['links'],
+        'backups' => implode("\n", $s['backups']),
         'comments' => $s['comments'], 'reactions' => $s['reactions'], 'mentions' => $s['mentions'], 'mention_email' => $s['mention_email'],
     ];
     $known = array_map(fn($k) => NS . $k, ['profile-type', 'name', 'title', 'summary', 'theme-color', 'language', 'avatar-shape']);
@@ -135,6 +136,8 @@ function importHostMeta(array $doc, array $s, array &$left): array
         $label = is_array($l['titles'] ?? null) ? cleanLine($l['titles']['default'] ?? reset($l['titles']), MAX_LABEL) : '';
         if ($rel === NS . 'web-link' || $rel === NS . 'profile-link')
             $in['links'][] = ['kind' => $rel === NS . 'web-link' ? 'web' : 'profile', 'url' => $href, 'label' => $label];
+        elseif ($rel === NS . 'backup' && backupUrl($href))
+            $in['backups'] .= "\n" . backupUrl($href);
         elseif ($rel === NS . 'feed' && ($url = cleanUrl($href, ['https'])) && !in_array($url, $have, true)) {
             $props = is_array($l['properties'] ?? null) ? $l['properties'] : [];
             $layout = oneOf($props[NS . 'layout'] ?? '', LAYOUTS);
