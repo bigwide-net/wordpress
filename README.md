@@ -19,9 +19,11 @@ It doesn't write share cards into posts, nor send mentions for the posts of the 
 
 Needs WordPress 6.5 and PHP 8.1 (with the `dom` extension for card feeds, and also `mbstring` for comments and mentions).
 
-1. Run `scripts/make-zip.sh`, and upload `bigwide.zip` under *Plugins → Add New → Upload Plugin*.
+1. Download [bigwide.zip](https://github.com/bigwide-net/wordpress/releases/latest/download/bigwide.zip), and upload it under *Plugins → Add New → Upload Plugin*. In a clone, `scripts/make-zip.sh` makes the zip.
 2. Open *Settings → Big Wide*. The profile starts with the site title, the tagline, the language and the site icon of WordPress.
 3. Press **Check now**. It loads the profile and the card feeds as a reader would, and says what is wrong.
+
+To update, upload the new `bigwide.zip` the same way; WordPress asks whether to replace the installed version.
 
 ## Card feeds
 
@@ -65,6 +67,18 @@ tests/run.sh          # in a fresh WordPress 7.2 with SQLite, downloaded to ~/.c
 BIGWIDE_CHARSET=utf8 tests/run.sh   # with a database that can't store emoji, like those of old sites
 tests/run.sh 6.5      # in another version; PORT=8898 to run several at the same time
 ```
+
+### Releasing
+
+Set the version in `bigwide/bigwide.php`, in the plugin header and in `VERSION`, commit and push, then push a tag:
+
+```sh
+git tag v0.3.1 && git push origin v0.3.1
+```
+
+The [release workflow](.github/workflows/release.yml) runs the tests in WordPress 7.2 and 6.5, builds `bigwide.zip` with `scripts/build-release.sh` and publishes it as a GitHub release.
+
+### Files
 
 | File | What it does |
 | --- | --- |

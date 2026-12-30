@@ -1,0 +1,68 @@
+# Publishes a release when a version tag is pushed:
+#
+#   git tag v0.3.1 && git push origin v0.3.1
+#
+# The tag must match the version in bigwide/bigwide.php. Started by hand (Actions → Release → Run workflow), it only
+# tests and builds; the files are then an artifact of the run.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - wordpress: '7.2'
+          - wordpress: '7.2'
+            charset: utf8
+          - wordpress: '6.5'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: tests/run.sh ${{ matrix.wordpress }}
+        env:
+          BIGWIDE_CHARSET: ${{ matrix.charset || '' }}
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build
+        run: scripts/build-release.sh ${{ github.event_name == 'push' && '"$GITHUB_REF_NAME"' || '' }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push'
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: dist
+      # Not a pre-release: the links to releases/latest/download/ skip those.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "Big Wide for WordPress ${GITHUB_REF_NAME#v}"
+          --generate-notes --notes "**Experimental:** try it on a test site first, and make a backup before you install
+          or update it on a site you care about."
