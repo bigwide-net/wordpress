@@ -76,7 +76,7 @@ tests/run.sh 6.5      # in another version; PORT=8898 to run several at the same
 Set the version in `bigwide/bigwide.php`, in the plugin header and in `VERSION`, commit and push, then push a tag:
 
 ```sh
-git tag v0.3.1 && git push origin v0.3.1
+git tag v0.3.2 && git push origin v0.3.2
 ```
 
 The [release workflow](.github/workflows/release.yml) runs the tests in WordPress 7.2 and 6.5, builds `bigwide.zip` with `scripts/build-release.sh` and publishes it as a GitHub release.

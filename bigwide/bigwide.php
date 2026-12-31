@@ -3,7 +3,7 @@
  * Plugin Name: Big Wide
  * Plugin URI: https://bigwide.net/
  * Description: Gives your site a Big Wide profile, shows photo and video feeds as cards, and lets people comment, react and mention you from their feed readers.
- * Version: 0.3.1
+ * Version: 0.3.2
  * Requires at least: 6.5
  * Requires PHP: 8.1
  * License: MIT
@@ -15,7 +15,7 @@ namespace BigWide;
 
 defined('ABSPATH') || exit;
 
-const VERSION = '0.3.1';
+const VERSION = '0.3.2';
 
 foreach (['settings', 'feeds', 'hostmeta', 'media', 'cards', 'markdown', 'commenthtml', 'network', 'reader', 'queue', 'comments', 'reactions', 'notify', 'mentions'] as $file)
     require_once __DIR__ . "/includes/$file.php";
