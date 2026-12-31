@@ -266,7 +266,7 @@ function backupGenerator(): void
     echo '</table><pre class="bigwide-file">' . esc_html(backupFile("https://$host/")) . '</pre><p><button type="button" class="button bigwide-copy">' . esc_html__('Copy', 'bigwide')
         . '</button> <button type="button" class="button bigwide-download">' . esc_html__('Download', 'bigwide') . '</button></p><div class="bigwide-moved" hidden><p>'
         /* translators: %s: a file name */
-        . sprintf(esc_html__('The new domain must confirm the move. Its %s needs this link:', 'bigwide'), '<code>host-meta.json</code>') . '</p><pre></pre></div></div>';
+        . sprintf(esc_html__('The new domain must confirm the move, for example under “Former domains” in its settings. Its %s needs this link:', 'bigwide'), '<code>host-meta.json</code>') . '</p><pre></pre></div></div>';
 }
 
 function settingsPage(): void
@@ -327,6 +327,23 @@ function settingsPage(): void
         . ' <a href="#bigwide-generator">' . esc_html__('Make a backup file', 'bigwide') . '</a>');
     echo '</table>';
 
+    echo '<h2>' . esc_html__('Moving to another domain', 'bigwide') . '</h2><p>' . esc_html__('The people who follow you can come along to another domain, if both domains say so: the old one redirects to the new one, and the new one names the old one as a former domain. Set up the new domain first.', 'bigwide')
+        . '</p><table class="form-table" role="presentation">';
+    $domain = fn(string $origin) => (string) parse_url($origin, PHP_URL_HOST);
+    row('bigwide-redirect', __('Redirect to', 'bigwide'), '<input type="text" name="bigwide[redirect]" id="bigwide-redirect" value="' . esc_attr($domain($s['redirect'])) . '" class="regular-text" placeholder="new.example.com" spellcheck="false" autocapitalize="off" aria-describedby="bigwide-redirect-hint">',
+        esc_html__('Your new domain, if you leave this one. Keep this site online for at least a year, so that everybody’s apps notice. If you have backup files, change them to the new domain, too: apps warn your followers if the files and the redirect disagree.', 'bigwide'));
+    row('bigwide-formers', __('Former domains', 'bigwide'), '<textarea name="bigwide[formers]" id="bigwide-formers" class="large-text code" rows="2" spellcheck="false" placeholder="old.example.com" aria-describedby="bigwide-formers-hint">' . esc_textarea(implode("\n", array_map($domain, $s['formers']))) . '</textarea>',
+        esc_html__('The domains where this profile was before, one per line. This confirms that you moved here.', 'bigwide'));
+    // The other fields of a feed are in feedRow(), with the same index.
+    $moved = array_filter(feeds($s), fn($f) => !empty($f['replaces']) || $s['formers'] && $f['listed']);
+    foreach ($moved as $i => $f)
+        /* translators: %s: a feed's title */
+        row("bigwide-replaces-$i", sprintf(__('Former addresses of “%s”', 'bigwide'), $f['title'] ?: $f['default']), '<textarea name="bigwide[feeds][' . $i . '][replaces]" id="bigwide-replaces-' . $i . '" class="large-text code" rows="2" spellcheck="false" placeholder="https://old.example.com/feed/" aria-describedby="bigwide-replaces-' . $i . '-hint">'
+            . esc_textarea(implode("\n", $f['replaces'] ?? [])) . '</textarea>', esc_html__('The addresses that this feed had on your former domain, one per line. Apps that move here replace them with this feed.', 'bigwide'));
+    if (!$moved)
+        echo '<tr><th scope="row">' . esc_html__('Former addresses of feeds', 'bigwide') . '</th><td>' . esc_html__('Once you have saved a former domain, you can enter here which addresses your feeds had there.', 'bigwide') . '</td></tr>';
+    echo '</table>';
+
     echo '<h2>' . esc_html__('Comments and reactions', 'bigwide') . '</h2><p>' . sprintf(
         /* translators: %s: a link to the settings of WordPress */
         esc_html__('People who read your feeds in an app for Big Wide can comment there, with their own domain and without an account here. Their comments become ordinary comments of this site. The rules under %s apply, also for moderation, e-mails, closed posts and nesting. An author counts as approved before if a comment from the same domain was.', 'bigwide'),
@@ -336,6 +353,11 @@ function settingsPage(): void
     row('bigwide-reactions', __('Reactions', 'bigwide'), '<input type="text" name="bigwide[reactions]" id="bigwide-reactions" value="' . esc_attr($s['reactions']) . '" class="regular-text" aria-describedby="bigwide-reactions-hint">',
         /* translators: %d: a number */
         esc_html(sprintf(__('The emoji that readers can choose from, at most %d. If empty, there are no reactions. Feeds and the website show only how many there are, never who reacted.', 'bigwide'), MAX_REACTIONS)));
+    $minutes = fn(string $key) => '<input type="number" min="0" max="99999999" step="1" name="bigwide[' . $key . ']" id="bigwide-' . $key . '" value="' . esc_attr((string) $s[$key]) . '" class="small-text" aria-describedby="bigwide-' . $key . '-hint"> ' . esc_html__('minutes', 'bigwide');
+    row('bigwide-edit_minutes', __('Editing', 'bigwide'), $minutes('edit_minutes'),
+        esc_html__('How long people on other domains can edit a comment after it was published. If empty, there is no limit; with 0, they can’t. You can always edit comments here.', 'bigwide'));
+    row('bigwide-delete_minutes', __('Deleting', 'bigwide'), $minutes('delete_minutes'),
+        esc_html__('How long they can delete it. A deleted comment with replies becomes the note “This comment was deleted.”, so that the replies stay.', 'bigwide'));
     row('bigwide-show_reactions', __('Website', 'bigwide'), '<label><input type="checkbox" id="bigwide-show_reactions" name="bigwide[show_reactions]" value="1"' . checked($s['show_reactions'], true, false) . '> '
         . esc_html__('Show the reactions below posts and comments', 'bigwide') . '</label>');
     echo '</table>';

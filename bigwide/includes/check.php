@@ -125,11 +125,15 @@ function importHostMeta(array $doc, array $s, array &$left): array
         'avatar' => $s['avatar'], 'avatar_shape' => strtolower($text('avatar-shape')) ?: $s['avatar_shape'], 'banner' => $s['banner'],
         'feeds' => array_map(fn($f) => ['layout' => trim("{$f['layout']} {$f['orientation']}")] + $f, $s['feeds']), 'links' => $s['links'],
         'backups' => implode("\n", $s['backups']),
-        'comments' => $s['comments'], 'reactions' => $s['reactions'], 'mentions' => $s['mentions'], 'mention_email' => $s['mention_email'],
+        'redirect' => moveOrigin($text('redirect-profile')) ?: $s['redirect'], 'formers' => implode("\n", $s['formers']),
+        'comments' => $s['comments'], 'reactions' => $s['reactions'], 'show_reactions' => $s['show_reactions'], 'edit_minutes' => $s['edit_minutes'], 'delete_minutes' => $s['delete_minutes'],
+        'mentions' => $s['mentions'], 'mention_email' => $s['mention_email'],
     ];
-    $known = array_map(fn($k) => NS . $k, ['profile-type', 'name', 'title', 'summary', 'theme-color', 'language', 'avatar-shape']);
+    $known = array_map(fn($k) => NS . $k, ['profile-type', 'name', 'title', 'summary', 'theme-color', 'language', 'avatar-shape', 'redirect-profile']);
     $left = array_values(array_diff(array_keys($p), $known));
     $have = array_column(feeds($s), 'url');
+    $replaces = fn(array $l) => array_filter(array_map(__NAMESPACE__ . '\replacedUrl',
+        is_string($v = $l['properties'][NS . 'replaces'] ?? null) ? preg_split('/\s+/', $v, -1, PREG_SPLIT_NO_EMPTY) : []));
     foreach ($links as $l) {
         $rel = is_string($l['rel'] ?? null) ? $l['rel'] : '';
         $href = is_string($l['href'] ?? null) ? $l['href'] : '';
@@ -138,12 +142,20 @@ function importHostMeta(array $doc, array $s, array &$left): array
             $in['links'][] = ['kind' => $rel === NS . 'web-link' ? 'web' : 'profile', 'url' => $href, 'label' => $label];
         elseif ($rel === NS . 'backup' && backupUrl($href))
             $in['backups'] .= "\n" . backupUrl($href);
-        elseif ($rel === NS . 'feed' && ($url = cleanUrl($href, ['https'])) && !in_array($url, $have, true)) {
+        elseif ($rel === NS . 'former-profile' && moveOrigin($href))
+            $in['formers'] .= "\n" . moveOrigin($href);
+        elseif ($rel === NS . 'feed' && in_array($href, $have, true)) {
+            // A feed that is here already gets its former addresses.
+            foreach ($in['feeds'] as &$f)
+                if (($f['url'] ?? localFeed($f['source'])['url'] ?? '') === $href)
+                    $f['replaces'] = [...$f['replaces'] ?? [], ...$replaces($l)];
+            unset($f);
+        } elseif ($rel === NS . 'feed' && ($url = cleanUrl($href, ['https'])) && !in_array($url, $have, true)) {
             $props = is_array($l['properties'] ?? null) ? $l['properties'] : [];
             $layout = oneOf($props[NS . 'layout'] ?? '', LAYOUTS);
             $feed = ['source' => 'url', 'url' => $url, 'listed' => true, 'title' => $label, 'layout' => $layout,
                 'type' => oneOf($l['type'] ?? '', [RSS, 'application/atom+xml', 'application/feed+json']) ?: RSS,
-                'orientation' => $layout === 'cards' ? oneOf($props[NS . 'orientation'] ?? '', ORIENTATIONS) : ''];
+                'orientation' => $layout === 'cards' ? oneOf($props[NS . 'orientation'] ?? '', ORIENTATIONS) : '', 'replaces' => $replaces($l)];
             $s['feeds'][] = $in['feeds'][] = $feed;
         } elseif ($rel !== NS . 'feed')
             $left[] = $rel;

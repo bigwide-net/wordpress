@@ -6,7 +6,7 @@ $bigwideClean = function () {
     global $wpdb;
     foreach ($wpdb->get_col("SELECT option_name FROM $wpdb->options WHERE option_name = 'bigwide' OR option_name LIKE 'bigwide\\_%' OR option_name LIKE '\\_transient\\_bigwide\\_%'") as $name)
         str_starts_with($name, '_transient_') ? delete_transient(substr($name, 11)) : delete_option($name);
-    foreach (['bigwide_id', 'bigwide_account', 'bigwide_notify', 'bigwide_data', 'bigwide_notified', '_bigwide_reaction'] as $key)
+    foreach (['bigwide_id', 'bigwide_account', 'bigwide_notify', 'bigwide_data', 'bigwide_notified', 'bigwide_deleted', '_bigwide_reaction'] as $key)
         delete_metadata('comment', 0, $key, '', true);
     foreach ($wpdb->get_col("SELECT ID FROM $wpdb->posts WHERE post_type = 'bigwide_mention'") as $id)
         wp_delete_post($id, true);

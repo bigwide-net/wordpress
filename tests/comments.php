@@ -311,11 +311,86 @@ remote('https://bob.example/c.json', '', 404);
 same('fetch-failed', submit($bob, $target)['code'] ?? '', 'a 404 deletes nothing');
 ok(get_comment($c->comment_ID), 'the comment is still there');
 remote('https://bob.example/c.json', '', 410);
+$age = function (int $id, int $minutes) {
+    $gmt = gmdate('Y-m-d H:i:s', time() - $minutes * 60);
+    wp_update_comment(['comment_ID' => $id, 'comment_date' => get_date_from_gmt($gmt), 'comment_date_gmt' => $gmt]);
+};
+$rules = fn() => array_map(fn($k) => (string) simplexml_load_string(http('GET', '/feed/')['body'])->channel->children(RM)->submissions->children(RM)->policies[0]->attributes()[$k], ['allowEdit', 'allowDelete']);
+same(['true', 'true'], $rules(), 'without limits, the feed allows edits and deletes');
+$noLimit = BigWide\settings();
+BigWide\saveSettings(['edit_minutes' => 15, 'delete_minutes' => 5] + $noLimit);
+same(['15', '5'], $rules(), 'the feed names the limits');
+$age((int) $c->comment_ID, 10);
+publish('bob.example', 'c-1', $target, ['content_text' => 'In time']);
+same('success', submit($bob, $target)['status'], 'an edit within the limit');
+same('In time', wp_strip_all_tags(get_comment($c->comment_ID)->comment_content), 'is published');
+$age((int) $c->comment_ID, 20);
+publish('bob.example', 'c-1', $target, ['content_text' => 'Too late']);
+same('edit-not-allowed', submit($bob, $target)['code'] ?? '', 'a later one is refused');
+same('In time', wp_strip_all_tags(get_comment($c->comment_ID)->comment_content), 'and changes nothing');
+publish('bob.example', 'c-1', $target, ['content_text' => 'In time']);
+same('success', submit($bob, $target)['status'], 'sent again without a change after the limit');
+remote('https://bob.example/c.json', '', 410);
+$s = submit($bob, $target);
+same(['item-not-found', '1'], [$s['code'] ?? '', get_comment($c->comment_ID)->comment_approved], 'a delete after the limit changes nothing');
+BigWide\saveSettings(['delete_minutes' => 0] + $noLimit);
+same(['true', '0'], $rules(), '0 minutes: never');
+$age((int) $c->comment_ID, 0);
+same('item-not-found', submit($bob, $target)['code'] ?? '', 'then nobody can delete');
+BigWide\saveSettings($noLimit);
+
+// A comment with answers becomes a stub.
+$bobId = BigWide\splitRef($bobAddress)[1];
+$carolId = BigWide\commentById($s2['guid'])->comment_ID;
+$total = (int) get_comments_number($talk);
+posted();
 $s = submit($bob, $target);
 same('deleted', $s['status'], 'a 410 deletes the comment');
 fresh();
-same([null, 'trash'], [get_comment($c->comment_ID), get_comment($answer)->comment_approved], 'and puts the answers into the trash');
-same(400, submit($bob, $bobAddress)['http'] ?? null, 'a deleted comment takes no answers');
+$stub = get_comment($c->comment_ID);
+same(['[deleted]', '', '<em>This comment was deleted.</em>', '1'], [$stub->comment_author, $stub->comment_author_url, $stub->comment_content, $stub->comment_approved], 'a stub takes its place');
+same(['1', $total], [get_comment($answer)->comment_approved, (int) get_comments_number($talk)], 'and the answers stay');
+$i = thread($feed)[$bobId] ?? null;
+same(['<p><em>This comment was deleted.</em></p>', '[deleted]', '', '', 'false', '1'], [(string) $i?->description, (string) $i?->children('http://purl.org/dc/elements/1.1/')->creator, (string) $i?->link, (string) $i?->children(SOURCE)->account,
+    (string) $i?->children(RM)->commenting->children(RM)->allowComments, (string) $i?->children(SOURCE)->comments->attributes()['count']], 'the feed shows it');
+same([], reactionsOf($i), 'without reactions');
+$t = thread($replies);
+same(['Replies to a deleted comment on “Talk & more”', true], [(string) $t['']->title, isset($t["$guid#comment-$answer"])], 'the feed of the answers stays');
+$page = http('GET', $talkPage)['body'];
+has('This comment was deleted.', $page, 'and so does the website');
+lacks('bob.example)', $page, 'without the author');
+BigWide\runQueue();
+same([], posted(), 'nobody is notified of it');
+same('deleted', submit($bob, $target)['status'], 'deleted again');
+delete_transient('bigwide_status_' . $bobId);
+same('deleted', json_decode(http('GET', "/?bigwide=status&id=$bobId")['body'], true)['status'], 'the status page still knows');
+publish('bob.example', 'c-1', $target, ['content_text' => 'Back again']);
+same('edit-not-allowed', submit($bob, $target)['code'] ?? '', 'it can’t be published again');
+same(400, submit(publish('erin.example', '1', $bobAddress, $text), $bobAddress)['http'] ?? null, 'a deleted comment takes no answers');
+
+// Moderators: the feeds show a comment in the trash as a stub, too.
+wp_set_comment_status($carolId, 'approve');
+wp_trash_comment($answer);
+$t = thread($replies);
+same('[deleted]', (string) $t["$guid#comment-$answer"]?->children('http://purl.org/dc/elements/1.1/')->creator, 'a comment in the trash with an answer');
+ok(isset(thread("$feed&comment=$answer")[$s2['guid']]), 'whose answers stay in their feed');
+publish('carol.example', 'https://carol.example/?c=1', $answerAddress, ['content_html' => '<p>Hi again</p>']);
+same('success', submit($carol, $answerAddress)['status'], 'and can still be edited');
+$top = wp_insert_comment(['comment_post_ID' => $talk, 'comment_author' => 'Tim', 'comment_content' => 'Top', 'comment_approved' => '1']);
+$below = wp_insert_comment(['comment_post_ID' => $talk, 'comment_parent' => $top, 'comment_author' => 'Tim', 'comment_content' => 'Below', 'comment_approved' => '1']);
+$n = fn() => (int) items($feedUrl)[$talk]['xml']->children(SOURCE)->comments->attributes()['count'];
+$was = $n();
+wp_trash_comment($top);
+same([$was, $was + 1], [$n(), count(thread($feed))], 'the post counts it like the feed');
+wp_trash_comment($below);
+same([$was - 1, 404], [$n(), http('GET', "$feed&comment=$top")['status']], 'until its last answer is gone');
+
+// The last answer takes the stub with it.
+remote('https://carol.example/c.json', '', 410);
+same('deleted', submit($carol, $answerAddress)['status'], 'the author of an answer deletes it');
+fresh();
+same([null, null], [get_comment($carolId), get_comment($c->comment_ID)], 'the last answer takes the stub with it');
+ok(!isset(thread($feed)[$bobId]), 'also in the feed');
 
 // ---- Limits, and jobs that fail ----
 
@@ -336,3 +411,5 @@ same([], BigWide\jobs(), 'the queue is empty in the end');
 same('failure', json_decode(http('GET', "/?bigwide=status&id=$crashed")['body'], true)['status'] ?? '', 'a comment whose processing crashes has failed');
 remove_filter('pre_option_bigwide', $on);
 posted();
+
+require __DIR__ . '/network.php';

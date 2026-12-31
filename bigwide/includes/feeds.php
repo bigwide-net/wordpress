@@ -177,8 +177,11 @@ function externalFeed(string $address): array|string
     if ($url === '')
         /* translators: %s: what the user entered */
         return sprintf(__('“%s” is not an https address.', 'bigwide'), cleanLine($address, 200));
-    $r = wp_safe_remote_get($url, ['timeout' => 10, 'redirection' => 3, 'limit_response_size' => FEED_MAX_BYTES,
-        'headers' => ['Accept' => 'application/feed+json, application/rss+xml, application/atom+xml, application/json;q=0.9, application/xml;q=0.9, */*;q=0.1']]);
+    for ($i = 0, $next = $url; $next && $i <= MAX_REDIRECTS; $i++) {
+        $r = publicRequest($next, ['timeout' => FETCH_TIMEOUT, 'limit_response_size' => FEED_MAX_BYTES,
+            'headers' => ['Accept' => 'application/feed+json, application/rss+xml, application/atom+xml, application/json;q=0.9, application/xml;q=0.9, */*;q=0.1']]);
+        $next = redirectOf($r, $next);
+    }
     if (is_wp_error($r))
         /* translators: 1: a URL, 2: an error message */
         return sprintf(__('%1$s could not be loaded: %2$s', 'bigwide'), $url, $r->get_error_message());

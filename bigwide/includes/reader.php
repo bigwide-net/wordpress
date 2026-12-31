@@ -169,17 +169,16 @@ function fetchDocument(string $url): array
         // Never this site: it could be made to call itself again and again.
         if (!preg_match('#^https?://[^/?\#]+#i', $url) || strtolower((string) parse_url($url, PHP_URL_HOST)) === ownHost())
             throw new FetchError("Refusing to load $url");
-        // wp_safe_remote_get() refuses private addresses. Redirects are followed here, since the author is where the feed really is.
-        $r = wp_safe_remote_get($url, ['timeout' => FETCH_TIMEOUT, 'redirection' => 0, 'limit_response_size' => SOURCE_MAX_BYTES + 1,
+        // Redirects are followed here, since the author is where the feed really is.
+        $r = publicRequest($url, ['timeout' => FETCH_TIMEOUT, 'limit_response_size' => SOURCE_MAX_BYTES + 1,
             'headers' => ['Accept' => 'application/feed+json, application/json, application/rss+xml, application/xml;q=0.9, text/html;q=0.8']]);
         if (is_wp_error($r))
             throw new FetchError("$url could not be loaded: " . $r->get_error_message());
         $status = (int) wp_remote_retrieve_response_code($r);
-        $location = wp_remote_retrieve_header($r, 'location');
-        if (in_array($status, [301, 302, 303, 307, 308], true) && is_string($location) && $location !== '') {
+        if ($next = redirectOf($r, $url)) {
             if ($i >= MAX_REDIRECTS)
                 throw new FetchError("$url redirects too often");
-            $url = resolveUrl($url, $location);
+            $url = $next;
             continue;
         }
         if ($status !== 200)

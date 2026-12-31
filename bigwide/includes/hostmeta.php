@@ -47,18 +47,21 @@ function profileDocument(array $s): array
         NS . 'theme-color' => $v['color'], NS . 'language' => $v['language'], NS . 'avatar' => $v['avatar'],
         // `rounded` is the default.
         NS . 'avatar-shape' => $v['avatar'] && $v['avatar_shape'] !== 'rounded' ? $v['avatar_shape'] : '',
-        NS . 'banner' => $v['banner'],
+        NS . 'banner' => $v['banner'], NS . 'redirect-profile' => $s['redirect'],
     ], fn($p) => $p !== '');
 
     $links = [];
     foreach (feeds($s) as $f)
-        if ($f['listed'])
-            $links[] = ['rel' => NS . 'feed', 'type' => $f['type'], 'href' => $f['url'], 'titles' => ['default' => $f['title'] ?: $f['default']]]
-                + ($f['layout'] ? ['properties' => [NS . 'layout' => $f['layout']] + ($f['orientation'] ? [NS . 'orientation' => $f['orientation']] : [])] : []);
+        if ($f['listed']) {
+            $props = array_filter([NS . 'layout' => $f['layout'], NS . 'orientation' => $f['layout'] ? $f['orientation'] : '', NS . 'replaces' => implode(' ', $f['replaces'] ?? [])]);
+            $links[] = ['rel' => NS . 'feed', 'type' => $f['type'], 'href' => $f['url'], 'titles' => ['default' => $f['title'] ?: $f['default']]] + ($props ? ['properties' => $props] : []);
+        }
     foreach ($s['links'] as $l)
         $links[] = ['rel' => NS . ($l['kind'] === 'profile' ? 'profile-link' : 'web-link'), 'href' => $l['url']] + ($l['label'] !== '' ? ['titles' => ['default' => $l['label']]] : []);
     foreach ($s['backups'] as $url)
         $links[] = ['rel' => NS . 'backup', 'type' => 'application/json', 'href' => $url];
+    foreach ($s['formers'] as $origin)
+        $links[] = ['rel' => NS . 'former-profile', 'href' => $origin];
     return ['properties' => $properties, 'links' => $links];
 }
 

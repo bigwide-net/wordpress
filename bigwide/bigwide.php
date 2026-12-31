@@ -17,7 +17,7 @@ defined('ABSPATH') || exit;
 
 const VERSION = '0.3.1';
 
-foreach (['settings', 'feeds', 'hostmeta', 'media', 'cards', 'markdown', 'commenthtml', 'reader', 'queue', 'comments', 'reactions', 'notify', 'mentions'] as $file)
+foreach (['settings', 'feeds', 'hostmeta', 'media', 'cards', 'markdown', 'commenthtml', 'network', 'reader', 'queue', 'comments', 'reactions', 'notify', 'mentions'] as $file)
     require_once __DIR__ . "/includes/$file.php";
 
 initHostMeta();

@@ -20,6 +20,9 @@ const MAX_LABEL = 200;
 const MAX_FEEDS = 100;
 const MAX_LINKS = 50;
 const MAX_BACKUPS = 10;
+const MAX_FORMERS = 20;
+/** Former addresses per feed. */
+const MAX_REPLACED = 10;
 /**
  * The images: `ratio` is width / height, `width` and `height` the size that the cropper makes, `min` the smallest
  * width to publish (Site Profiles), `minSource` the narrowest part of a picture that may be cut out and scaled up.
@@ -39,8 +42,12 @@ const DEFAULTS = [
     'links' => [],
     // The addresses of backup files on other domains.
     'backups' => [],
+    // Moving to another domain: where the profile redirects to, and its former domains, as `https://<domain>/`.
+    'redirect' => '', 'formers' => [],
     // Whether comments from other domains are taken, and the emoji that are taken as reactions.
     'comments' => false, 'reactions' => '👍❤️😂😮',
+    // For how many minutes authors on other domains may edit and delete a published comment: 0 = never, null = without a limit.
+    'edit_minutes' => null, 'delete_minutes' => null,
     // Whether the website shows the counts of reactions below posts and comments.
     'show_reactions' => true,
     // Whether mentions and shares are taken, and announced by e-mail.
@@ -154,6 +161,21 @@ function profileOrigin(mixed $v): string
     return $host === '' ? '' : "https://$host/";
 }
 
+/** The other domain of a move (Site Profiles, "Moving to another domain") as `https://<domain>/`, or '' if it is none or this site's. */
+function moveOrigin(mixed $v): string
+{
+    $bare = fn(string $url) => preg_replace('/^www\./', '', strtolower((string) parse_url($url, PHP_URL_HOST)));
+    $origin = profileOrigin($v);
+    return $origin !== '' && $bare($origin) !== $bare(home_url()) ? $origin : '';
+}
+
+/** The former address of a feed, or '' if it can't be one: it was on another domain than this site. */
+function replacedUrl(string $v): string
+{
+    $url = cleanUrl($v);
+    return $url === '' || str_contains($url, '#') || moveOrigin('https://' . parse_url($url, PHP_URL_HOST)) === '' ? '' : $url;
+}
+
 /** A domain in lowercase ASCII, or '' if it isn't one. */
 function asciiHost(string $host): string
 {
@@ -191,6 +213,14 @@ function cleanSettings(array $in, array $old, array &$errors): array
         $errors[] = __('Comments and mentions need the PHP extensions “mbstring” and “dom”. Ask your host to turn them on.', 'bigwide');
         $out['comments'] = $out['mentions'] = false;
     }
+    foreach (['edit_minutes', 'delete_minutes'] as $f) {
+        $v = cleanLine($in[$f] ?? '', 20);
+        $out[$f] = $v === '' ? null : (int) $v;
+        if ($v !== '' && !preg_match('/^\d{1,8}$/D', $v)) {
+            $errors[] = __('The time for editing and deleting comments must be a number of minutes.', 'bigwide');
+            $out[$f] = $old[$f];
+        }
+    }
     foreach (TEXT_FIELDS as $f => $max)
         $out[$f] = cleanLine($in[$f] ?? '', $max);
 
@@ -214,7 +244,7 @@ function cleanSettings(array $in, array $old, array &$errors): array
     }
 
     $external = array_column(array_filter($old['feeds'], fn($f) => $f['source'] === 'url'), null, 'url');
-    $out['feeds'] = $seen = [];
+    $out['feeds'] = $seen = $replaced = [];
     foreach (is_array($in['feeds'] ?? null) ? $in['feeds'] : [] as $f) {
         if (!is_array($f) || !is_string($f['source'] ?? null) || !empty($f['remove']))
             continue;
@@ -229,6 +259,22 @@ function cleanSettings(array $in, array $old, array &$errors): array
             [$layout, $orientation] = explode(' ', is_string($f['layout'] ?? null) ? $f['layout'] : '') + ['', ''];
             $feed['layout'] = oneOf($layout, LAYOUTS);
             $feed['orientation'] = $feed['layout'] === 'cards' ? oneOf($orientation, ORIENTATIONS) : '';
+        }
+        // Former addresses, one per line; each has one feed that replaces it.
+        unset($feed['replaces']);
+        $former = $f['replaces'] ?? '';
+        foreach (preg_split('/\s+/', is_array($former) ? implode(' ', $former) : (is_string($former) ? $former : ''), -1, PREG_SPLIT_NO_EMPTY) as $address) {
+            $url = replacedUrl($address);
+            if ($url === '')
+                /* translators: %s: what the user entered */
+                $errors[] = sprintf(__('“%s” can’t be the former address of a feed. Enter the full address, with https://, that it had on your former domain.', 'bigwide'), cleanLine($address, 200));
+            elseif (($replaced[$url] ?? $key) !== $key)
+                /* translators: %s: a URL */
+                $errors[] = sprintf(__('%s is the former address of two feeds. Only the first one keeps it.', 'bigwide'), $url);
+            elseif (!isset($replaced[$url]) && count($feed['replaces'] ?? []) < MAX_REPLACED) {
+                $replaced[$url] = $key;
+                $feed['replaces'][] = $url;
+            }
         }
         $out['feeds'][] = $feed;
     }
@@ -261,6 +307,25 @@ function cleanSettings(array $in, array $old, array &$errors): array
             $errors[] = sprintf(__('“%s” can’t be a backup file. It needs an address with https:// on another domain than this site.', 'bigwide'), cleanLine($address, 200));
         elseif (!in_array($url, $out['backups'], true) && count($out['backups']) < MAX_BACKUPS)
             $out['backups'][] = $url;
+    }
+
+    /* translators: %s: what the user entered */
+    $noDomain = __('“%s” is not another domain. Enter only the domain, like example.com.', 'bigwide');
+    $address = cleanLine($in['redirect'] ?? '', 2048);
+    $out['redirect'] = moveOrigin($address);
+    if ($address !== '' && $out['redirect'] === '')
+        $errors[] = sprintf($noDomain, $address);
+    $out['formers'] = [];
+    foreach (preg_split('/\s+/', is_string($in['formers'] ?? null) ? $in['formers'] : '', -1, PREG_SPLIT_NO_EMPTY) as $address) {
+        $origin = moveOrigin($address);
+        if ($origin === '')
+            $errors[] = sprintf($noDomain, cleanLine($address, 200));
+        // Moving back: the old redirect has to go, or readers would go in a circle.
+        elseif ($origin === $out['redirect'] && $origin === ($old['redirect'] ?? '') && !in_array($origin, $old['formers'] ?? [], true))
+            /* translators: %s: a domain */
+            $errors[] = sprintf(__('The profile redirects to %s. Remove the redirect before you add it as a former domain.', 'bigwide'), parse_url($origin, PHP_URL_HOST));
+        elseif (!in_array($origin, $out['formers'], true) && count($out['formers']) < MAX_FORMERS)
+            $out['formers'][] = $origin;
     }
     return $out + $old;
 }

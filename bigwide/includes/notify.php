@@ -39,7 +39,7 @@ function recipients(\WP_Comment $c): array
 /** Queues the notifications of a comment, each domain once, also over edits. */
 function notifyAbout(?\WP_Comment $c): void
 {
-    if (!$c || $c->comment_approved !== '1' || !in_array($c->comment_type, ['', 'comment'], true) || !settings()['comments'] || defined('WP_IMPORTING')
+    if (!$c || $c->comment_approved !== '1' || isStub($c) || !in_array($c->comment_type, ['', 'comment'], true) || !settings()['comments'] || defined('WP_IMPORTING')
         || !($post = get_post($c->comment_post_ID)) || !isPublic($post))
         return;
     $before = get_comment_meta($c->comment_ID, 'bigwide_notified', true) ?: [];
@@ -79,7 +79,7 @@ function processSend(array $job): ?array
     $c = get_comment($job['comment']);
     if (!$c || $c->comment_approved !== '1' || !($to = mentionEndpointOf($job['host'])))
         return null;
-    $r = wp_safe_remote_post($to, ['timeout' => FETCH_TIMEOUT, 'redirection' => 0, 'limit_response_size' => 16384, 'body' => ['source' => commentAddress($c), 'target' => $job['target']]]);
+    $r = publicRequest($to, ['method' => 'POST', 'timeout' => FETCH_TIMEOUT, 'limit_response_size' => 16384, 'body' => ['source' => commentAddress($c), 'target' => $job['target']]]);
     $status = is_wp_error($r) ? 0 : (int) wp_remote_retrieve_response_code($r);
     $tries = $job['tries'] ?? 0;
     return ($status && $status !== 429 && $status < 500) || !isset(RETRIES[$tries]) ? null

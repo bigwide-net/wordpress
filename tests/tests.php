@@ -295,6 +295,48 @@ same([['https://a.github.example/backup.json', 'https://d.example/b.json'], []],
 same(['subject' => 'https://x.example/', 'links' => [['rel' => NS . 'primary', 'href' => 'https://x.example/']]], json_decode(BigWide\backupFile('https://x.example/'), true), 'the content of a backup file');
 configure($s);
 
+// ---- Moving to another domain ----
+
+$errors = [];
+$moving = BigWide\cleanSettings(['profile' => 1, 'redirect' => ' New.example ', 'formers' => "old.example\nhttps://old.example/\n@older.example\nhttps://x.example/me\nwww.$own"], BigWide\DEFAULTS, $errors);
+same(['https://new.example/', ['https://old.example/', 'https://older.example/']], [$moving['redirect'], $moving['formers']], 'the domains of a move are stored as origins, each once');
+same(2, count($errors), 'addresses that are no other domain are refused with a message');
+configure(['redirect' => $moving['redirect'], 'formers' => $moving['formers']]);
+$doc = profile();
+same('https://new.example/', $doc['properties'][NS . 'redirect-profile'] ?? null, 'host-meta.json redirects the profile');
+same([['rel' => NS . 'former-profile', 'href' => 'https://old.example/'], ['rel' => NS . 'former-profile', 'href' => 'https://older.example/']],
+    array_values(array_filter($doc['links'], fn($l) => $l['rel'] === NS . 'former-profile')), 'host-meta.json names the former domains');
+$errors = [];
+$back = BigWide\cleanSettings(['redirect' => 'new.example', 'formers' => 'new.example'], BigWide\settings(), $errors);
+same([[], 1], [$back['formers'], count($errors)], 'the target of the redirect can\'t become a former domain, too');
+$errors = [];
+$back = BigWide\cleanSettings(['redirect' => '', 'formers' => 'new.example'], BigWide\settings(), $errors);
+same(['', ['https://new.example/'], 0], [$back['redirect'], $back['formers'], count($errors)], 'without the redirect it can');
+$left = [];
+$imported = BigWide\importHostMeta(['properties' => [NS . 'redirect-profile' => 'https://n.example/'], 'links' => [['rel' => NS . 'former-profile', 'href' => 'https://o.example/']]], BigWide\DEFAULTS, $left);
+same(['https://n.example/', ['https://o.example/'], []], [$imported['redirect'], $imported['formers'], $left], 'an import takes the domains of a move, too');
+
+$errors = [];
+$old = 'https://old.example/feed/';
+$feeds = BigWide\cleanSettings(['feeds' => [
+    ['source' => 'main', 'listed' => 1, 'replaces' => " $old\n$old\nhttp://old.example/?feed=rss2\nold.example/feed/\n$old#x\nhttps://www.$own/old/"],
+    ['source' => "term:category:$photos", 'listed' => 1, 'layout' => 'cards', 'replaces' => $old],
+]], BigWide\DEFAULTS, $errors)['feeds'];
+same([[$old, 'http://old.example/?feed=rss2'], null], [$feeds[0]['replaces'], $feeds[1]['replaces'] ?? null], 'the former addresses of a feed, each with one feed');
+same(4, count($errors), 'other addresses are refused with a message');
+configure(['feeds' => $feeds]);
+$links = array_values(array_filter(profile()['links'], fn($l) => $l['rel'] === NS . 'feed'));
+same([[NS . 'replaces' => "$old http://old.example/?feed=rss2"], [NS . 'layout' => 'cards']], array_column($links, 'properties'), 'host-meta.json says what the feeds replace');
+$left = [];
+$imported = BigWide\importHostMeta(['links' => [
+    ['rel' => NS . 'feed', 'href' => $links[1]['href'], 'properties' => [NS . 'replaces' => 'https://old.example/photos']],
+    ['rel' => NS . 'feed', 'href' => 'https://pod.example/feed', 'properties' => [NS . 'replaces' => 'https://old.example/pod javascript:x']],
+]], BigWide\settings(), $left);
+same([[$old, 'http://old.example/?feed=rss2'], ['https://old.example/photos'], ['https://old.example/pod']], array_column($imported['feeds'], 'replaces'), 'an import takes the former addresses, too, and keeps those here');
+$errors = [];
+same([false, false], array_map(fn($f) => isset($f['replaces']), BigWide\cleanSettings(['feeds' => array_map(fn($f) => ['replaces' => ''] + $f, $feeds)], BigWide\settings(), $errors)['feeds']), 'an empty field removes them');
+configure($s);
+
 // The plugin "host-meta" serves the file.
 if (version_compare(get_bloginfo('version'), '6.4', '>=')) {
     update_option('active_plugins', ['bigwide/bigwide.php', 'host-meta/host-meta.php']);
@@ -361,6 +403,10 @@ same(['#abc', 'de', $avatar, $banner], [$s['color'], $s['language'], $s['avatar'
 $tag = wp_insert_term('Clips', 'post_tag')['term_id'];
 $send(['do' => 'save', 'bigwide' => ['add_feed' => "term:post_tag:$tag", 'feeds' => [['source' => 'main', 'remove' => 1], ['source' => 'url', 'url' => 'https://evil.example/']]] + $base]);
 same(["term:post_tag:$tag"], array_column(BigWide\settings()['feeds'], 'source'), 'adding and removing feeds; no feed by address without loading it');
+$html = $send(['do' => 'save', 'bigwide' => $base]);
+has('Once you have saved a former domain', $html, 'without a former domain, the page has no fields for former addresses');
+$html = $send(['do' => 'save', 'bigwide' => ['formers' => 'old.example'] + $base]);
+has('name="bigwide[feeds][0][replaces]"', $html, 'with one, each feed has a field');
 $send(['do' => 'save', 'bigwide' => $base]);
 
 // ---- The check ----

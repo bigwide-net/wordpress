@@ -149,6 +149,12 @@ same([true, '🎉', true], [$imported['comments'], $imported['reactions'], $impo
 $interactions = http('GET', '/wp-admin/options-general.php?page=bigwide')['body'];
 has('name="bigwide[mentions]" value="1" checked', preg_replace('/\s+/', ' ', str_replace("'", '"', $interactions)), 'the form shows them');
 same(false, $s['show_reactions'], 'the reactions can be hidden');
+$errors = [];
+$timed = BigWide\cleanSettings(['edit_minutes' => ' 15 ', 'delete_minutes' => '0'], $s, $errors);
+same([15, 0, []], [$timed['edit_minutes'], $timed['delete_minutes'], $errors], 'editing and deleting can have a time limit');
+same([15, 0], array_map(fn($k) => BigWide\importHostMeta([], $timed, $left)[$k], ['edit_minutes', 'delete_minutes']), 'which an import keeps');
+$wrong = BigWide\cleanSettings(['edit_minutes' => '-1', 'delete_minutes' => ''], $timed, $errors);
+same([15, null, 1], [$wrong['edit_minutes'], $wrong['delete_minutes'], count($errors)], 'only whole minutes, or none');
 lacks('name="bigwide[show_reactions]" value="1" checked', preg_replace('/\s+/', ' ', str_replace("'", '"', $interactions)), 'as the form shows');
 
 // The settings of 0.1, and a database that refuses a value.
